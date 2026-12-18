@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Light the tree together</title>
+<meta name="description" content="A tiny Christmas game for two, played on two phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--wall:#8a2440;--floor:#4b2219;--cream:#fff0da;--ink:#3a1220;--ginger:#ee8a3a;--mint:#8fe0c0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--wall);color:var(--cream);font:500 17px/1.4 Grandstander,"Trebuchet MS",sans-serif;overflow:hidden}
+#app{height:100%;min-height:520px;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+button{font:700 17px/1.2 Grandstander,"Trebuchet MS",sans-serif;min-height:46px;padding:10px 20px;border:0;border-radius:14px;background:var(--ink);color:var(--cream);cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ===== TOP BAR ===== -->
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--ink);z-index:2}
+h1{font-size:clamp(20px,4.5vw,30px);font-weight:800;line-height:1.05;margin:0}
+header div{display:flex;align-items:center;gap:12px;flex:none}
+header button{background:#5c2136;padding:8px 14px;font-size:15px;min-height:44px}
+</style>
+<header>
+  <h1>Light the tree together</h1>
+  <div><span id="count"></span><button id="sound" aria-pressed="true">Sound on</button></div>
+</header>
+
+<!-- ===== ROOM (drawn in a 600 x 760 space; the wall and floor run past the edges) ===== -->
+<style>
+#stage{position:relative;overflow:hidden}
+#room{position:absolute;inset:0;width:100%;height:100%;overflow:visible;user-select:none;-webkit-user-select:none}
+.spot{cursor:pointer;outline:none}
+.spot .ring{fill:none;stroke:var(--mint);stroke-width:4;opacity:0}
+.spot:focus-visible .ring{opacity:1}
+.spark{fill:var(--cream);transform-box:fill-box;transform-origin:center;animation:tw 1.8s ease-in-out infinite}
+.done .spark{display:none}
+@keyframes tw{50%{transform:scale(.45) rotate(45deg)}}
+#dim{transition:opacity 1.2s;pointer-events:none}
+.bulb{opacity:.35;transition:opacity .6s}
+.bulb.on{opacity:1}
+.win .bulb{animation:bl 1.4s ease-in-out infinite alternate}
+.win .bulb:nth-child(2n){animation-delay:-.7s}
+@keyframes bl{from{opacity:.55}to{opacity:1}}
+#star{fill:#7d6350;transition:fill .8s}.win #star{fill:#ffd95e}
+#halo{opacity:0;transition:opacity 1.2s;pointer-events:none}.win #halo{opacity:.55}
+.orn{cursor:grab;touch-action:none;outline:none}.orn.drag{cursor:grabbing}
+.orn:focus-visible .hit{stroke:var(--mint);stroke-width:4}
+.flake{fill:#fff;animation:fall 5s linear infinite}
+@keyframes fall{from{transform:translateY(-20px)}to{transform:translateY(160px)}}
+.flame{transform-box:fill-box;transform-origin:50% 100%;animation:fl .7s ease-in-out infinite alternate}
+@keyframes fl{to{transform:scaleY(1.15) skewX(4deg)}}
+.eyes{animation:blink 5s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.person{transition:transform 1s ease-in-out}.head{transition:transform 1s}
+.happy,#love{opacity:0;transition:opacity .8s}.win .happy,.win #love{opacity:1}.win .eyes{display:none}
+</style>
+<div id="stage">
+<svg id="room" viewBox="0 0 600 760" role="group" aria-label="A cosy room with a bare Christmas tree">
+  <defs>
+    <pattern id="paper" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#8a2440"/><rect width="30" height="60" fill="#942a48"/><path d="M15 22l5 8-5 8-5-8z" fill="#b04560"/></pattern>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1d2f6b"/><stop offset="1" stop-color="#5a6fb5"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#ffe08a"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient>
+    <clipPath id="pane"><rect width="120" height="140" rx="60"/></clipPath>
+    <clipPath id="tc"><path id="treeShape" d="M300 118C318 180 345 215 382 240Q362 250 345 247C365 300 395 340 430 366Q405 378 385 373C405 430 435 490 474 530Q390 566 300 566T126 530C165 490 195 430 215 373Q195 378 170 366C205 340 235 300 255 247Q238 250 218 240C255 215 282 180 300 118Z"/></clipPath>
+    <g id="window"><rect x="-10" y="-10" width="140" height="160" rx="70" fill="#f3d9b8"/><g clip-path="url(#pane)"><rect width="120" height="140" fill="url(#sky)"/><circle cx="84" cy="42" r="15" fill="#fff3c9"/><path d="M0 112Q35 88 70 108T120 98V140H0Z" fill="#e8eefc"/><circle class="flake" cx="22" cy="0" r="3"/><circle class="flake" cx="52" cy="0" r="2.5" style="animation-delay:-2s"/><circle class="flake" cx="78" cy="0" r="3" style="animation-delay:-3.4s"/><circle class="flake" cx="102" cy="0" r="2" style="animation-delay:-1.2s"/></g><path d="M60 0V140M0 74H120" stroke="#f3d9b8" stroke-width="6"/><rect x="-18" y="144" width="156" height="14" rx="5" fill="#d8b48b"/></g>
+  </defs>
+
+  <rect x="-2000" y="-1500" width="4600" height="2070" fill="url(#paper)"/>
+  <rect x="-2000" y="548" width="4600" height="24" fill="#f3d9b8"/>
+  <rect x="-2000" y="570" width="4600" height="1700" fill="#4b2219"/>
+  <path d="M-2000 618H2600M-2000 680H2600M-2000 752H2600M-2000 836H2600" stroke="#3b1912" stroke-width="4"/>
+  <use href="#window" x="20" y="140"/><use href="#window" x="-270" y="140"/><use href="#window" x="750" y="140"/>
+  <ellipse cx="300" cy="668" rx="290" ry="74" fill="#2d6f73"/><ellipse cx="300" cy="668" rx="262" ry="60" fill="none" stroke="#f3d9b8" stroke-width="5" stroke-dasharray="14 10"/>
+
+  <!-- fireplace -->
+  <g class="spot" data-id="fire" tabindex="0" role="button" aria-label="Fireplace">
+    <rect x="4" y="372" width="156" height="206" fill="#b65a45"/><path d="M4 412H160M4 452H160M4 492H160M4 532H160M42 372V412M110 372V412M22 412V452M138 412V452M14 452V492M150 452V492M14 532V578M150 532V578" stroke="#8f4032" stroke-width="3"/>
+    <path d="M32 578V480Q32 440 82 440T132 480V578Z" fill="#2a0f12"/>
+    <path class="flame" d="M82 496C92 518 112 530 106 554Q100 572 82 572T58 554C54 532 74 524 82 496Z" fill="#ff8a3c"/><path class="flame" d="M82 526C88 538 98 546 94 558Q90 570 82 570T70 558C68 546 78 540 82 526Z" fill="#ffd95e"/>
+    <rect x="-6" y="354" width="178" height="22" rx="5" fill="#f3d9b8"/>
+    <g id="sock"><path d="M22 378H48V410Q62 412 60 428H34Q22 426 22 414Z" fill="#2d8f7a"/><rect x="19" y="374" width="32" height="12" rx="5" fill="#fff0da"/></g><use href="#sock" x="46"/><use href="#sock" x="92"/>
+    <path class="spark" d="M150 332l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><rect class="ring" x="-4" y="350" width="172" height="232" rx="10"/>
+  </g>
+
+  <!-- shelf with radio -->
+  <rect x="452" y="336" width="152" height="14" rx="4" fill="#f3d9b8"/><path d="M470 350v18M586 350v18" stroke="#d8b48b" stroke-width="8"/>
+  <g class="spot" data-id="note" tabindex="0" role="button" aria-label="Radio">
+    <rect x="462" y="240" width="140" height="100" fill="transparent"/><path d="M572 264L592 214" stroke="#d8b48b" stroke-width="4"/><rect x="470" y="260" width="120" height="76" rx="18" fill="#2f9c8f"/><path d="M470 316V318Q470 336 488 336H572Q590 336 590 318V316Z" fill="#237a73"/><circle cx="502" cy="298" r="22" fill="#fff0da"/><path d="M488 290h28M486 298h32M488 306h28" stroke="#b79a7c" stroke-width="3"/><rect x="532" y="276" width="48" height="16" rx="4" fill="#fff0da"/><path d="M560 276v16" stroke="#d23b4e" stroke-width="3"/><circle cx="543" cy="311" r="8" fill="#ffd95e"/><circle cx="569" cy="311" r="8" fill="#ffd95e"/>
+    <path class="spark" d="M470 232l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><rect class="ring" x="460" y="224" width="140" height="116" rx="12"/>
+  </g>
+
+  <!-- side table with cookies -->
+  <path d="M484 470V588M580 470V588" stroke="#8a4a2d" stroke-width="12"/><rect x="462" y="462" width="140" height="18" rx="6" fill="#a85d38"/>
+  <g class="spot" data-id="cookie" tabindex="0" role="button" aria-label="Cookie plate">
+    <rect x="466" y="390" width="134" height="76" fill="transparent"/><ellipse cx="532" cy="456" rx="56" ry="11" fill="#fff0da"/><g fill="#c98243"><ellipse cx="508" cy="444" rx="22" ry="11"/><ellipse cx="554" cy="444" rx="22" ry="11"/><ellipse cx="530" cy="430" rx="22" ry="11"/></g><g fill="#5a2c1a"><circle cx="502" cy="442" r="3"/><circle cx="514" cy="445" r="3"/><circle cx="548" cy="442" r="3"/><circle cx="560" cy="446" r="3"/><circle cx="524" cy="428" r="3"/><circle cx="536" cy="431" r="3"/></g>
+    <path class="spark" d="M580 392l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><rect class="ring" x="464" y="390" width="136" height="80" rx="12"/>
+  </g>
+
+  <!-- tree -->
+  <circle id="halo" cx="300" cy="340" r="330" fill="url(#glow)"/>
+  <rect x="282" y="550" width="36" height="50" fill="#6e3a22"/><path d="M246 584H354L342 640H258Z" fill="#d23b4e"/><path d="M318 584H354L342 640H312Z" fill="#ad2b40"/><rect x="240" y="576" width="120" height="16" rx="6" fill="#fff0da"/>
+  <use href="#treeShape" fill="#24805c"/>
+  <g clip-path="url(#tc)"><path d="M320 100C340 260 360 420 330 580H520V100Z" fill="#1b6549"/><path d="M200 236Q300 296 400 236M155 362Q300 436 445 362" stroke="#145039" stroke-width="12" fill="none"/></g>
+  <g id="treeLights"></g>
+  <path id="star" d="M300 72l11 25 27 3-20 18 6 27-24-14-24 14 6-27-20-18 27-3z"/>
+
+  <!-- presents -->
+  <g class="spot" data-id="bow" tabindex="0" role="button" aria-label="Pile of presents">
+    <rect x="460" y="598" width="86" height="78" rx="4" fill="#ffd95e"/><rect x="494" y="598" width="18" height="78" fill="#d23b4e"/><path d="M503 598C474 562 462 590 503 598C544 590 532 562 503 598" fill="#d23b4e"/>
+    <rect x="526" y="636" width="70" height="60" rx="4" fill="#8fe0c0"/><rect x="553" y="636" width="16" height="60" fill="#fff0da"/><path d="M561 636C538 608 526 630 561 636C596 630 584 608 561 636" fill="#fff0da"/>
+    <path class="spark" d="M462 572l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><rect class="ring" x="454" y="566" width="146" height="134" rx="12"/>
+  </g>
+
+  <!-- fairy lights across the wall -->
+  <g class="spot" data-id="bulb" tabindex="0" role="button" aria-label="Fairy lights">
+    <rect x="0" y="0" width="600" height="72" fill="transparent"/><path d="M-1200 14Q-900 90 -600 14T0 14Q150 90 300 22Q450 90 600 14T1200 14T1800 14" fill="none" stroke="#2c0f1a" stroke-width="5"/>
+    <g id="wallLights"></g><path class="spark" d="M300 -4l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><rect class="ring" x="4" y="0" width="592" height="76" rx="12"/>
+  </g>
+
+  <rect id="dim" x="-2000" y="-1500" width="4600" height="4000" fill="#1c0715" opacity=".5"/>
+
+  <!-- ornament box -->
+  <path d="M286 694H446L436 748H296Z" fill="#a85d38"/><path d="M286 694H446L444 706H288Z" fill="#6e3a22"/><text x="366" y="733" text-anchor="middle" font-size="18" font-weight="700" fill="#fff0da">Ornaments</text>
+
+  <!-- the two of you (drawn by person() in the script) -->
+  <ellipse cx="138" cy="742" rx="122" ry="13" fill="#1c0715" opacity=".4"/>
+  <g id="pair"></g>
+  <g id="love"><path d="M138 452V506" stroke="#d23b4e" stroke-width="4"/><g fill="#5fb98a"><ellipse cx="122" cy="516" rx="18" ry="8" transform="rotate(-35 122 516)"/><ellipse cx="154" cy="516" rx="18" ry="8" transform="rotate(35 154 516)"/></g><g fill="#fff"><circle cx="132" cy="514" r="6"/><circle cx="144" cy="514" r="6"/><circle cx="138" cy="523" r="6"/></g><path d="M138 570C108 548 122 530 138 544C154 530 168 548 138 570Z" fill="#ff6b8a"/></g>
+  <g id="ornaments"></g>
+</svg>
+</div>
+
+<!-- ===== SPEECH BUBBLE ===== -->
+<style>
+footer{background:var(--ink);padding:12px 16px max(14px,env(safe-area-inset-bottom));z-index:2}
+#say{max-width:640px;margin:auto;background:var(--cream);color:var(--ink);border-radius:18px;padding:12px 18px;min-height:74px;display:grid;align-content:center}
+#say b{font-weight:800;font-size:15px;color:#a3402a}#say p{margin:0}
+</style>
+<footer><div id="say" aria-live="polite"><b id="who"></b><p id="line"></p></div></footer>
+</div>
+
+<!-- ===== POP-UP used by every puzzle ===== -->
+<style>
+dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:0;border-radius:26px;padding:26px 22px;background:var(--cream);color:var(--ink);text-align:center}
+dialog::backdrop{background:rgba(28,7,21,.72)}
+h2{margin:0 0 8px;font-size:30px;font-weight:800;line-height:1.05}
+dialog p{margin:0 0 16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.quiet{background:#f0d3ae;color:var(--ink)}
+.pads{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 auto 18px;max-width:320px}
+.pads button{aspect-ratio:1.25;border-radius:26px;background:var(--c);color:#2a0f12;font-size:26px;opacity:.42;transition:opacity .08s,transform .08s}
+.pads button.lit{opacity:1;transform:scale(1.06);box-shadow:0 0 0 6px #fff,0 0 34px 8px var(--c)}
+.tiles{gap:8px}.tiles button{width:50px;height:58px;padding:0;font-size:26px;background:#d23b4e}
+#slots{display:flex;gap:8px;justify-content:center;margin:0 0 16px}#slots i{width:46px;height:54px;border-bottom:5px solid var(--ink);font:800 32px/54px Grandstander,sans-serif}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 16px}
+.duo button{min-height:150px;padding:14px 8px;border-radius:22px;background:var(--c);color:#2a0f12;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:grid;gap:10px;justify-items:center;align-content:center}
+.duo button.held{box-shadow:inset 0 0 0 6px #fff}
+.mallow{width:58px;height:52px;border-radius:16px;background:#fff}
+.heat{position:relative;width:88%;height:14px;border-radius:7px;background:#fff8;overflow:hidden}.heat::before{content:"";position:absolute;inset:0 20% 0 60%;background:#e79a2b}.heat i{position:absolute;inset:0 auto 0 0;width:5px;background:#2a0f12}
+.rope{position:relative;height:56px;margin:0 0 14px;border-radius:16px;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%)}.rope::before{content:"";position:absolute;inset:24px 0;background:#d23b4e}
+.rope svg{position:absolute;top:4px;left:50%;width:60px;height:48px;margin-left:-30px;transition:left .12s}
+.owner{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:320px;margin:0 auto 6px;font-weight:700}
+.card{background:#237a73;color:var(--cream);border-radius:20px;padding:20px 16px;margin:0 0 16px;font-size:20px;min-height:120px;display:grid;align-content:center}
+.bar{height:16px;border-radius:8px;background:#f0d3ae;margin:0 0 16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#d23b4e}
+.duo .theirs{opacity:.8}.person{cursor:pointer;outline:none}
+.ticket{background:#d23b4e;color:var(--cream);border-radius:18px;padding:24px 18px;margin:0 0 18px;outline:3px dashed var(--cream);outline-offset:-10px}
+.ticket strong{display:block;font-size:32px;line-height:1.1;font-weight:800;margin:4px 0 8px}.ticket p{margin:0}
+</style>
+<!-- ===== WAITING ROOM ===== -->
+<style>
+#lobby{position:fixed;inset:0;z-index:5;background:rgba(28,7,21,.72);display:grid;place-items:center;padding:16px;overflow:auto}
+[hidden]{display:none!important}
+#lobby section{width:min(440px,100%);background:var(--cream);color:var(--ink);border-radius:26px;padding:28px 22px;text-align:center}
+#lobby p{margin:0 0 16px}#status{font-weight:700;color:#a3402a}
+#linkBox{width:100%;height:48px;margin:0 0 12px;padding:0 14px;border:2px solid #d8b48b;border-radius:14px;background:#fff;color:var(--ink);font:500 16px Grandstander,sans-serif}
+#invite{margin-bottom:18px}
+</style>
+<div id="lobby"><section>
+  <h2 id="lobbyTitle"></h2><p id="lobbyText"></p>
+  <div id="invite"><input id="linkBox" readonly aria-label="Invite link"><button id="copy">Send the link</button></div>
+  <p id="status" role="status">Connecting...</p><button id="play" hidden>Start playing</button>
+</section></div>
+
+<dialog id="pop" aria-labelledby="popTitle"><div id="popBody"></div></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+{
+/* ============================================================
+   1. EDIT ME: all the words and settings live here
+   ============================================================ */
+const CONFIG = {
+  // First person = whoever makes the room. Second = whoever opens the invite link.
+  // `long: true` gives long hair. Colours can be any hex code.
+  people: [
+    { name: "Lin",   city: "Melbourne", hair: "#2b1a1a", skin: "#f2c9a1", jumper: "#2f9c8f", long: true },
+    { name: "Uncle", city: "Brisbane",  hair: "#4a2c1c", skin: "#eebd93", jumper: "#d23b4e", long: false },
+  ],
+  km: 1370,                           // roughly Melbourne to Brisbane; shrinks to 0 as you decorate
+  word: "SPARK",                      // one letter per ornament, so keep it 5 letters
+  wordClue: "What the tree needs, and what we've already got.",
+  lightRounds: [3, 4, 5],             // pattern length in each round of the lights game
+  matchesNeeded: 3,                   // matching answers needed to win the radio game
+  voucher: {
+    top: "Good for one",
+    prize: "hot chocolate date",
+    small: "Melbourne or Brisbane, you choose. Marshmallows and charming company included.",
+  },
+};
+
+// What the first person says in the speech bubble
+const LINES = {
+  hello:  "You made it! Five ornaments, two of us. Tap something that sparkles, or tap one of us to blow a kiss.",
+  tray:   "We make a good team. Now one of us has to drag it onto the tree.",
+  miss:   "That's not the tree. Am I that distracting?",
+  all:    "Zero kilometres. One magic word and we can light it.",
+  win:    "Oh look, mistletoe. How did that get there?",
+  top:    "Nice reach. I was enjoying the view.",
+  bottom: "Down low. We'd have to sit very close to see that one.",
+  middle: "Front and centre. Like you.",
+  left:   "A bit to the left. It's fine, you're pretty.",
+  right:  "Great taste. You're here with me, after all.",
+  crowded:"Sitting close together. Lucky ornaments.",
+};
+
+// Radio game: you each pick in secret and try to match
+const THIS_OR_THAT = [
+  ["Melbourne weather", "Brisbane weather"],
+  ["Good morning text", "Good night call"],
+  ["Big spoon", "Little spoon"],
+  ["Steal the blanket", "Share the blanket"],
+  ["Cook together", "Order in"],
+  ["First to text", "Waits to be texted"],
+  ["Slow dance in the kitchen", "Karaoke in the car"],
+  ["Plan the date", "Be surprised"],
+  ["Airport hug", "Airport kiss"],
+  ["Beach day", "Movie on the sofa"],
+  ["Stay up late talking", "Breakfast together"],
+];
+
+// Cookie game: best done on a call. One card each, and you can always swap.
+const DARES = [
+  "Give your best pick-up line. Keep a straight face.",
+  "Say what you first noticed about the other person.",
+  "Send a selfie of the face you'd make opening a terrible present.",
+  "Give a compliment that isn't about looks.",
+  "Plan our next date in under ten seconds. Go.",
+  "Hum a Christmas song until the other person guesses it.",
+  "Admit one thing you did to impress the other person.",
+  "Describe where you'd take the other person in your city.",
+  "Say good night in your most dramatic movie voice.",
+];
+
+// Ribbon game: what the winner gets
+const PRIZES = ["picks the next movie", "chooses our next date", "gets a good morning voice note", "gets a hug at the airport"];
+
+// The objects in the room. `slot` is which letter of the word each ornament carries.
+const SPOTS = {
+  bulb:   { name: "Fairy lights", slot: 2, home: [300, 225] },
+  fire:   { name: "Fireplace",    slot: 0, home: [250, 335] },
+  cookie: { name: "Cookies",      slot: 4, home: [350, 340] },
+  bow:    { name: "Presents",     slot: 1, home: [215, 475] },
+  note:   { name: "Radio",        slot: 3, home: [375, 480] },
+};
+const IDS = Object.keys(SPOTS);
+
+const ART = {
+  bulb:   `<path d="M0 -14C20 -14 24 6 12 18Q0 28 -12 18C-24 6 -20 -14 0 -14Z" fill="#ffd95e"/><path d="M6 -12C21 -8 22 8 12 18Q8 22 3 23C14 12 14 0 6 -12Z" fill="#f0b02f"/><rect x="-8" y="-24" width="16" height="12" rx="3" fill="#2f9c8f"/>`,
+  fire:   `<path d="M12 -8C30 -10 30 14 11 13" fill="none" stroke="#5b8fdd" stroke-width="6"/><path d="M-18 -14H14V14Q14 22 6 22H-10Q-18 22 -18 14Z" fill="#7fb4ff"/><path d="M4 -14H14V14Q14 22 6 22H0Q6 10 4 -14Z" fill="#5b8fdd"/><g fill="#fff"><rect x="-16" y="-22" width="13" height="11" rx="4"/><rect x="-1" y="-21" width="13" height="11" rx="4"/></g>`,
+  cookie: `<path d="M-19 0H19M-9 20L-2 4L9 20" stroke="#c98243" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cy="-13" r="13" fill="#c98243"/><g fill="#fff0da"><circle cx="-5" cy="-15" r="2.4"/><circle cx="5" cy="-15" r="2.4"/><circle cy="1" r="2.6"/><circle cy="9" r="2.6"/></g><path d="M-5 -9q5 5 10 0" stroke="#fff0da" stroke-width="2.4" fill="none"/>`,
+  bow:    `<path d="M0 0L-12 24L-3 22L0 6L3 22L12 24Z" fill="#c22f60"/><path d="M0 0C-14 -24 -30 -14 -26 2S-8 12 0 0C14 -24 30 -14 26 2S8 12 0 0" fill="#ff7fa5"/><circle r="7" fill="#c22f60"/>`,
+  note:   `<path d="M-8 16V-18L16 -23V10" stroke="#d9a8ff" stroke-width="7" fill="none" stroke-linejoin="round"/><ellipse cx="-14" cy="17" rx="10" ry="7.5" fill="#d9a8ff"/><ellipse cx="10" cy="11" rx="10" ry="7.5" fill="#d9a8ff"/>`,
+};
+
+/* ============================================================
+   2. HOW IT STAYS IN SYNC
+   The host (person 0) owns the shared state S. Taps on either phone call
+   send(action). The host runs act(who, action), changes S, then push()
+   redraws and sends the whole of S to the guest. Because S is always sent
+   whole, a dropped connection just picks up where it left off.
+   ============================================================ */
+const $ = id => document.getElementById(id), room = $("room"), pop = $("pop"), popBody = $("popBody");
+const NAMES = CONFIG.people.map(p => p.name), TINT = ["#8fe0c0", "#ffb0a6"];
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const rand = n => Math.floor(Math.random() * n);
+const deckOf = n => Array.from({ length: n }, (_, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+const letter = id => CONFIG.word[SPOTS[id].slot];
+
+const [, joinCode] = location.hash.match(/^#join-([a-z0-9]{6,20})$/) || [];
+let [, code] = location.hash.match(/^#room-([a-z0-9]{6,20})$/) || [];
+const me = joinCode ? 1 : 0, you = 1 - me, isHost = !me;
+if (isHost && !code) {
+  code = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+  history.replaceState(null, "", "#room-" + code);
+}
+const roomCode = joinCode || code;
+
+const fresh = () => ({ orn: {}, won: false, say: "hello", kiss: [0, 0], game: null });
+let S = fresh(), secret = [null, null], keyN = Date.now();
+if (isHost) try { const old = JSON.parse(sessionStorage.getItem("tree-" + code)); if (old?.orn) S = { ...fresh(), ...old, game: null }; } catch {}
+const onTree = () => IDS.filter(id => Array.isArray(S.orn[id]));
+
+function push() {
+  if (!isHost) return;
+  try { sessionStorage.setItem("tree-" + code, JSON.stringify(S)); } catch {}
+  transmit({ t: "state", s: S }); render();
+}
+function send(a) { if (isHost) act(0, a); else transmit({ t: "act", a }); }
+
+/* ---------- host only: the rules ---------- */
+function newGame(id, data) { S.game = { id, key: ++keyN, ...data }; secret = [null, null]; }
+function later(ms, fn) { const g = S.game; setTimeout(() => { if (S.game === g) { fn(g); push(); } }, ms); }
+function winGame(g) { S.orn[g.id] = "box"; S.game = null; S.say = "tray"; }
+
+const START = {
+  bulb:   () => ({ phase: "ready", round: 0, pattern: [], step: 0, show: 0, tap: [0, 0] }),
+  fire:   () => ({ heat: [0, 0], done: [false, false], note: null }),
+  cookie: () => ({ turn: 0, deck: deckOf(DARES.length) }),
+  bow:    () => ({ pull: 0, winner: null, prize: rand(PRIZES.length) }),
+  note:   () => ({ deck: deckOf(THIS_OR_THAT.length), picked: [false, false], picks: null, hits: 0 }),
+};
+const RULES = {
+  bulb(g, who, a) {
+    if (a.go && (g.phase === "ready" || g.phase === "wrong")) return showPattern(g, g.phase === "ready");
+    const i = a.pad; if (g.phase !== "play" || ![0, 1, 2, 3].includes(i) || i % 2 !== who) return;
+    g.tap = [g.tap[0] + 1, i];
+    if (i !== g.pattern[g.step]) { g.phase = "wrong"; return; }
+    if (++g.step < g.pattern.length) return;
+    g.phase = "good";
+    later(800, g => ++g.round < CONFIG.lightRounds.length ? showPattern(g, true) : winGame(g));
+  },
+  fire(g, who, a) {
+    if (g.done[who]) return;
+    const h = Math.max(0, Math.min(100, Number(a.heat) || 0)); g.heat[who] = h;
+    if (!a.let) return;
+    if (h >= 60 && h <= 80) g.done[who] = true;
+    g.note = [who, h < 60 ? "pale" : h > 80 ? "burnt" : "golden"];
+    if (g.done[0] && g.done[1]) later(2200, winGame);
+  },
+  cookie(g, who, a) {
+    if (a.swap && who === g.turn) nextCard(g);
+    if (a.ok && who !== g.turn) { if (++g.turn > 1) winGame(g); else nextCard(g); }
+  },
+  bow(g, who, a) {
+    if (a.tug && g.winner === null) { g.pull += who ? 1 : -1; if (Math.abs(g.pull) >= 10) g.winner = who; }
+    if (a.take && g.winner !== null) winGame(g);
+  },
+  note(g, who, a) {
+    if ((a.pick === 0 || a.pick === 1) && !g.picks && !g.picked[who]) {
+      secret[who] = a.pick; g.picked[who] = true;
+      if (g.picked[0] && g.picked[1]) { g.picks = [...secret]; if (secret[0] === secret[1]) g.hits++; }
+    }
+    if (a.next && g.picks) {
+      if (g.hits >= CONFIG.matchesNeeded) return winGame(g);
+      g.deck.shift(); if (!g.deck.length) g.deck = deckOf(THIS_OR_THAT.length);
+      g.picks = null; g.picked = [false, false]; secret = [null, null];
+    }
+  },
+  word(g, who, a) {
+    if (a.undo) g.picked.pop();
+    if (!IDS.includes(a.l) || g.picked.includes(a.l) || g.picked.length >= IDS.length) return;
+    g.picked.push(a.l); g.wrong = false;
+    if (g.picked.length === IDS.length) later(500, g => {
+      if (g.picked.map(letter).join("") !== CONFIG.word) { g.picked = []; g.wrong = true; return; }
+      newGame("hold", { held: [false, false], full: 0 });
+    });
+  },
+  hold(g, who, a) { g.held[who] = !!a.down; },
+};
+function nextCard(g) { g.deck.shift(); if (!g.deck.length) g.deck = deckOf(DARES.length); }
+function showPattern(g, isNew) {
+  if (isNew) g.pattern = Array.from({ length: CONFIG.lightRounds[g.round] }, () => rand(4));
+  g.phase = "show"; g.step = 0; g.show++;
+  later(900 + g.pattern.length * 580, g => g.phase = "play");
+}
+function act(who, a) {
+  if (!a || typeof a !== "object") return;
+  if (a.open && !S.game && !S.won) {
+    if (onTree().length === IDS.length) newGame("word", { picked: [], wrong: false });
+    else if (IDS.includes(a.open) && !S.orn[a.open]) newGame(a.open, START[a.open]());
+  } else if (a.leave) S.game = null;
+  else if (a.kiss) S.kiss = [S.kiss[0] + 1, who];
+  else if (a.again) S = { ...fresh(), kiss: S.kiss };
+  else if (IDS.includes(a.place) && S.orn[a.place] && !S.won) {
+    const x = Number(a.x), y = Number(a.y); if (!insideTree(x, y)) return;
+    const crowded = onTree().some(o => o !== a.place && Math.hypot(S.orn[o][0] - x, S.orn[o][1] - y) < 58);
+    S.orn[a.place] = [Math.round(x), Math.round(y)];
+    S.say = crowded ? "crowded" : y < 230 ? "top" : y > 490 ? "bottom" : x < 250 ? "left" : x > 350 ? "right" : "middle";
+    if (onTree().length === IDS.length) { S.say = "all"; setTimeout(() => act(0, { open: "word" }), 1800); }
+  } else if (a.g && S.game && a.key === S.game.key) RULES[S.game.id](S.game, who, a.g);
+  push();
+}
+if (isHost) setInterval(() => {        // the "hold together" bar
+  const g = S.game; if (g?.id !== "hold" || !connected) return;
+  const was = g.full; g.full = Math.max(0, Math.min(1, g.full + (g.held[0] && g.held[1] ? .034 : -.1)));
+  if (g.full === 1) { S.game = null; S.won = true; S.say = "win"; }
+  if (g.full !== was) push();
+}, 100);
+
+/* ============================================================
+   3. GAME SCREENS: draw(body, act) builds one, and returns update(g),
+   which runs every time the shared state changes
+   ============================================================ */
+const LEAVE = `<button class="quiet" data-leave>Leave it</button>`;
+const PADS = [["#ff6b6b", "●", 262], ["#ffd95e", "▲", 330], ["#5fd6a4", "■", 392], ["#7fb4ff", "★", 524]];
+const duo = inner => `<div class="duo">${NAMES.map((n, i) => `<button class="${i === me ? "" : "theirs"}" ${i === me ? "" : "disabled"} style="--c:${TINT[i]}"><span>${i === me ? "You" : n}</span>${inner}</button>`).join("")}</div>`;
+
+// A press-and-hold button that works with touch, mouse, and Space or Enter
+function holdable(b, down, up) {
+  let on = false;
+  const d = () => { if (!on && !b.disabled) { on = true; b.classList.add("held"); down(); } }, u = () => { if (on) { on = false; b.classList.remove("held"); up(); } };
+  b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); d(); };
+  b.onpointerup = b.onpointercancel = b.onblur = u; b.oncontextmenu = e => e.preventDefault();
+  b.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) d(); } };
+  b.onkeyup = e => { if (e.key === " " || e.key === "Enter") u(); };
+}
+
+const SCREENS = {
+  bulb(body, act) {
+    body.innerHTML = `<h2 id="popTitle">Fairy lights</h2><p id="msg"></p><div class="owner"><span>${me ? NAMES[0] : "You"}</span><span>${me ? "You" : NAMES[1]}</span></div>
+      <div class="pads">${PADS.map(([c, s], i) => `<button style="--c:${c}" data-i="${i}" aria-label="Light ${i + 1}">${s}</button>`).join("")}</div>
+      <div class="row"><button id="go">Start</button>${LEAVE}</div>`;
+    const btns = [...body.querySelectorAll(".pads button")], msg = body.querySelector("#msg"), go = body.querySelector("#go");
+    const flash = (i, ms) => { btns[i].classList.add("lit"); beep(PADS[i][2], ms / 1000); setTimeout(() => btns[i].classList.remove("lit"), ms); };
+    btns.forEach((b, i) => b.onclick = () => act({ pad: i })); go.onclick = () => act({ go: 1 });
+    let shown = 0, tapped = 0;
+    return g => {
+      btns.forEach((b, i) => b.disabled = g.phase !== "play" || i % 2 !== me);
+      go.style.display = g.phase === "ready" || g.phase === "wrong" ? "" : "none"; go.textContent = g.phase === "wrong" ? "Watch again" : "Start";
+      msg.textContent = { ready: "Watch the pattern, then repeat it together. You can only tap your own side.", show: `Round ${g.round + 1} of ${CONFIG.lightRounds.length}. Watch closely.`,
+        play: "Your turn, both of you. Light " + (g.step + 1) + " of " + g.pattern.length + ".",
+        wrong: "Oops. Blame each other, then try that pattern again.", good: "Perfect!" }[g.phase];
+      if (g.tap[0] !== tapped) { tapped = g.tap[0]; flash(g.tap[1], 220); }
+      if (g.phase === "show" && g.show !== shown) {
+        shown = g.show;
+        (async () => { await wait(700); for (const i of g.pattern) { if (!body.contains(go) || !pop.open) return; flash(i, 380); await wait(580); } })();
+      }
+    };
+  },
+  fire(body, act) {
+    body.innerHTML = `<h2 id="popTitle">Toast for two</h2><p id="msg"></p>${duo(`<span class="mallow"></span><span class="heat"><i></i></span>`)}<div class="row">${LEAVE}</div>`;
+    const btns = [...body.querySelectorAll(".duo button")];
+    let heat = 0, holding = false, sent = 0, t0 = 0, G;
+    const paint = (i, h) => {
+      btns[i].querySelector(".mallow").style.background = h < 60 ? `color-mix(in srgb,#e79a2b ${h * 1.2}%,#fff)` : h <= 80 ? "#e79a2b" : "#3a1f18";
+      btns[i].querySelector(".heat i").style.left = Math.min(h, 98) + "%";
+    };
+    function tick(t) {
+      if (!holding || !pop.open || !body.contains(btns[0])) return;
+      heat = Math.min(100, heat + 38 * Math.max(0, t - t0) / 1000); t0 = t; paint(me, heat);
+      if (t - sent > 120) { sent = t; act({ heat }); }
+      requestAnimationFrame(tick);
+    }
+    holdable(btns[me], () => { if (G.done[me]) return; heat = 0; holding = true; t0 = performance.now(); requestAnimationFrame(tick); },
+      () => { if (!holding) return; holding = false; beep(heat >= 60 && heat <= 80 ? 700 : 160, .25); act({ heat, let: 1 }); });
+    return g => {
+      G = g; paint(you, g.heat[you]); if (!holding) paint(me, g.heat[me]);
+      const who = g.note && (g.note[0] === me ? "Yours" : NAMES[you] + "'s");
+      body.querySelector("#msg").textContent = g.done[0] && g.done[1] ? "Both golden. Imagine I'm feeding you this one."
+        : !g.note ? "Hold your marshmallow over the fire. Let go when the marker is in the golden zone."
+        : g.note[1] === "golden" ? `${who} is perfect. One to go.` : g.note[1] === "burnt" ? `${who} is burnt. Too hot to handle. Try again.` : `${who} is still pale. Hold a little longer.`;
+    };
+  },
+  note(body, act) {
+    return g => {
+      const pair = THIS_OR_THAT[g.deck[0]], won = g.hits >= CONFIG.matchesNeeded;
+      if (g.picks) {
+        const same = g.picks[0] === g.picks[1]; beep(same ? 784 : 220, .3);
+        body.innerHTML = `<h2 id="popTitle">${same ? "It's a match!" : "Opposites attract"}</h2><div class="card">${same ? `You both said "${pair[g.picks[0]]}".` : `${NAMES[0]}: ${pair[g.picks[0] ? 1 : 0]}<br>${NAMES[1]}: ${pair[g.picks[1] ? 1 : 0]}`}</div>
+          <p>Matches: ${+g.hits} of ${CONFIG.matchesNeeded}</p><div class="row"><button id="next">${won ? "Take the ornament" : "Next question"}</button></div>`;
+        body.querySelector("#next").onclick = () => act({ next: 1 });
+        return;
+      }
+      body.innerHTML = `<h2 id="popTitle">Same wavelength?</h2><p>Pick in secret. Match ${CONFIG.matchesNeeded} times to win. Matches so far: ${+g.hits}</p>
+        <div class="card" style="min-height:0">${g.picked[me] ? `Waiting for ${NAMES[you]} to pick...` : g.picked[you] ? `${NAMES[you]} has picked. Can you match?` : "Which one are you?"}</div>
+        <div class="duo">${pair.map((t, k) => `<button style="--c:${k ? "#ffd95e" : "#b9cfff"};min-height:96px" data-k="${k}" ${g.picked[me] ? "disabled" : ""}>${t}</button>`).join("")}</div><div class="row">${LEAVE}</div>`;
+      body.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { beep(440, .1); act({ pick: +b.dataset.k }); });
+    };
+  },
+  cookie(body, act) {
+    return g => {
+      const mine = g.turn === me;
+      body.innerHTML = `<h2 id="popTitle">Dare cookies</h2><p>${mine ? `Your cookie. ${NAMES[you]} decides if it counts.` : `${NAMES[you]}'s cookie. You decide if it counts.`}</p>
+        <div class="card">${DARES[g.deck[0]]}</div><div class="row">${mine ? `<button class="quiet" id="swap">Swap cookie</button>` : `<button id="ok">That counts</button>`}${LEAVE}</div>`;
+      (body.querySelector("#swap") || {}).onclick = () => act({ swap: 1 });
+      (body.querySelector("#ok") || {}).onclick = () => { beep(600, .2); act({ ok: 1 }); };
+    };
+  },
+  bow(body, act) {
+    body.innerHTML = `<h2 id="popTitle">Tug of ribbon</h2><p id="msg"></p><div class="rope" style="--a:${TINT[0]};--b:${TINT[1]}"><svg viewBox="-30 -24 60 48" aria-hidden="true">${ART.bow}</svg></div>
+      ${duo("<span>Tap!</span>")}<div class="row"><button id="take">Take the ornament</button>${LEAVE}</div>`;
+    const mine = body.querySelectorAll(".duo button")[me], take = body.querySelector("#take");
+    holdable(mine, () => { beep(380, .06); act({ tug: 1 }); }, () => {});
+    take.onclick = () => act({ take: 1 });
+    return g => {
+      const over = g.winner !== null, prize = PRIZES[g.prize];
+      body.querySelector(".rope svg").style.left = 50 + g.pull * 4 + "%"; mine.disabled = over; take.style.display = over ? "" : "none";
+      body.querySelector("#msg").textContent = over ? `${NAMES[g.winner ? 1 : 0]} wins and ${prize}. No arguing.` : `Tap your side as fast as you can. Winner ${prize}.`;
+    };
+  },
+  word(body, act) {
+    body.innerHTML = `<h2 id="popTitle">The magic word</h2><p id="clue"></p><div id="slots"></div><div class="row tiles"></div><br><div class="row"><button class="quiet" id="undo">Undo</button>${LEAVE}</div>`;
+    body.querySelector(".tiles").onclick = e => { const l = e.target.dataset.l; if (l) { beep(500, .12); act({ l }); } };
+    body.querySelector("#undo").onclick = () => act({ undo: 1 });
+    return g => {
+      body.querySelector("#clue").textContent = g.wrong ? "Not quite, but you look cute when you're thinking." : CONFIG.wordClue;
+      body.querySelector("#slots").innerHTML = IDS.map((_, i) => `<i>${SPOTS[g.picked[i]] ? letter(g.picked[i]) : ""}</i>`).join("");
+      body.querySelector(".tiles").innerHTML = IDS.map(id => `<button data-l="${id}" ${g.picked.includes(id) ? "disabled" : ""}>${letter(id)}</button>`).join("");
+    };
+  },
+  hold(body, act) {
+    body.innerHTML = `<h2 id="popTitle">Light it together</h2><p>Both hold your button until the bar is full. ${CONFIG.people[0].city} and ${CONFIG.people[1].city}, same time.</p><div class="bar"><i></i></div>${duo("<span>Hold</span>")}`;
+    const btns = body.querySelectorAll(".duo button");
+    holdable(btns[me], () => { beep(392, .2); act({ down: 1 }); }, () => act({ down: 0 }));
+    return g => { body.querySelector(".bar i").style.width = g.full * 100 + "%"; btns[you].classList.toggle("held", !!g.held[you]); };
+  },
+};
+
+/* ============================================================
+   4. DRAWING THE ROOM
+   ============================================================ */
+let muted = false, audio, dragging = null, ornDrawn = "", current = null, update = null, lastGame = "", lastKiss = null, voucherTimer = null, celebrated = false;
+function beep(freq, secs = .2) {
+  if (muted) return;
+  try {
+    audio ??= new AudioContext(); audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = "triangle"; o.frequency.value = freq; g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.001, t + secs);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + secs);
+  } catch {}
+}
+function tune(notes) { notes.forEach((n, i) => setTimeout(() => beep(n, .35), i * 150)); }
+
+// One person sitting on the rug, drawn around x = 0
+function person(p, i) {
+  const s = i ? -1 : 1;   // which way they lean
+  return `<g class="person" tabindex="0" role="button" aria-label="Blow a kiss"><path d="M-46 738Q-50 712 -20 712H20Q50 712 46 738Q0 748 -46 738Z" fill="#34407a"/>
+    <path d="M-34 724C-38 680 -30 660 0 660S38 680 34 724Q0 734 -34 724Z" fill="${p.jumper}"/><path d="M-34 692H34M-35 704H35" stroke="#fff0da" stroke-width="4" stroke-dasharray="7 6"/>
+    <g class="head" style="transform-origin:0 660px">${p.long ? `<path d="M-38 620C-46 660 -40 684 -28 688H28C40 684 46 660 38 620Z" fill="${p.hair}"/>` : ""}
+      <rect x="-10" y="644" width="20" height="22" fill="${p.skin}"/><ellipse cy="622" rx="33" ry="34" fill="${p.skin}"/>
+      <path d="M-36 626C-42 572 42 572 36 626C30 612 ${s * 18} 606 ${s * 8} 600C-4 612 -28 608 -36 626Z" fill="${p.hair}"/>
+      <g class="eyes" fill="#2a0f12"><ellipse cx="-12" cy="626" rx="4" ry="5.5"/><ellipse cx="12" cy="626" rx="4" ry="5.5"/></g><path class="happy" d="M-18 628q6 -8 12 0M6 628q6 -8 12 0" fill="none" stroke="#2a0f12" stroke-width="3" stroke-linecap="round"/>
+      <g fill="#f0705f" opacity=".5"><ellipse cx="-20" cy="637" rx="6" ry="4"/><ellipse cx="20" cy="637" rx="6" ry="4"/></g><path d="M-7 638q7 8 14 0" fill="none" stroke="#8a3030" stroke-width="3" stroke-linecap="round"/>
+      <path d="M-32 602C-26 566 10 558 ${s * -34} 572Q30 580 32 602Z" fill="${i ? "#2d8f7a" : "#d23b4e"}"/><path d="M-32 602Q0 588 32 602" stroke="#fff0da" stroke-width="12" stroke-linecap="round" fill="none"/><circle cx="${s * -34}" cy="574" r="8" fill="#fff0da"/></g>
+    <path d="M${-s * 30} 684Q${-s * 30} 714 -4 712M${s * 30} 684Q${s * 30} 714 4 712" fill="none" stroke="${p.jumper}" stroke-width="13" stroke-linecap="round"/><rect x="-11" y="696" width="22" height="22" rx="5" fill="#fff0da"/><path d="M-5 690q4 -6 0 -12M5 690q4 -6 0 -12" stroke="#fff0da" stroke-width="2.5" fill="none" opacity=".7"/></g>`;
+}
+$("pair").innerHTML = CONFIG.people.map(person).join("");
+const COLORS = ["#ff6b6b", "#ffd95e", "#5fd6a4", "#7fb4ff", "#ff9fd0"];
+$("wallLights").innerHTML = Array.from({ length: 12 }, (_, i) => {
+  const left = i < 6, t = ((i % 6) + .5) / 6, y0 = left ? 14 : 22, y2 = left ? 22 : 14;
+  const x = (left ? 0 : 300) + t * 300, y = (1 - t) ** 2 * y0 + 2 * t * (1 - t) * 90 + t * t * y2;
+  return `<path class="bulb" transform="translate(${x} ${y + 4})" d="M-6 0H6C14 12 8 24 0 26C-8 24 -14 12 -6 0Z" fill="${COLORS[i % 5]}"/>`;
+}).join("");
+$("treeLights").innerHTML = [[285,180],[318,205],[262,262],[300,275],[340,262],[225,355],[262,385],[305,397],[348,384],[385,352],[180,505],[222,525],[270,536],[322,536],[372,526],[420,504],[255,440],[335,445]]
+  .map(([x, y], i) => `<circle class="bulb" cx="${x}" cy="${y}" r="6.5" fill="${COLORS[i % 5]}"/>`).join("");
+
+
+
+function boxSpot(id) {
+  const inBox = IDS.filter(i => S.orn[i] === "box"), n = inBox.length, gap = Math.min(52, 150 / Math.max(1, n - 1));
+  return [366 + (inBox.indexOf(id) - (n - 1) / 2) * gap, 666];
+}
+const personX = i => { const k = onTree().length / IDS.length; return i ? 244 - 70 * k : 56 + 46 * k; };
+
+function render() {
+  const placed = onTree().length;
+  $("count").textContent = placed === IDS.length ? "0 km apart!" : `${Math.round(CONFIG.km * (1 - placed / IDS.length)).toLocaleString()} km apart`;
+  $("line").textContent = LINES[S.say] || "";
+  $("dim").setAttribute("opacity", S.won ? 0 : .5 - placed * .08);
+  room.classList.toggle("win", S.won);
+  document.querySelectorAll(".spot").forEach(s => s.classList.toggle("done", !!S.orn[s.dataset.id]));
+  $("wallLights").querySelectorAll(".bulb").forEach(b => b.classList.toggle("on", !!S.orn.bulb));
+  $("pair").querySelectorAll(".person").forEach((p, i) => p.style.transform = `translateX(${personX(i)}px)`);
+  $("pair").querySelectorAll(".head").forEach((h, i) => h.style.transform = S.won ? `rotate(${i ? -9 : 9}deg)` : "");
+  drawOrnaments();
+  if (lastKiss !== null && S.kiss[0] !== lastKiss) flyHeart(S.kiss[1] ? 1 : 0);
+  lastKiss = S.kiss[0];
+
+  // the pop-up follows the shared game
+  const g = connected && started ? S.game : null;
+  if (g) {
+    clearTimeout(voucherTimer);
+    if (current !== g.key) {
+      current = g.key; lastGame = ""; popBody.innerHTML = "";
+      update = SCREENS[g.id](popBody, a => send({ g: a, key: g.key }));
+      if (!pop.open) pop.showModal();
+    }
+    const now = JSON.stringify(g); if (now !== lastGame) { lastGame = now; update(g); }
+  } else if (current) { if (current !== "voucher" || !S.won) { current = null; pop.close(); } }
+
+  if (S.won && !celebrated && connected && started) {
+    celebrated = true; tune([523, 523, 523, 659, 784, 1047]);
+    voucherTimer = setTimeout(showVoucher, calm ? 1500 : 4000);
+  }
+  if (!S.won) celebrated = false;
+  lobby();
+}
+function drawOrnaments(force) {
+  const now = JSON.stringify(S.orn); if (dragging || (now === ornDrawn && !force)) return;
+  if (ornDrawn && now !== ornDrawn) beep(660, .2);
+  ornDrawn = now;
+  const focused = document.activeElement?.dataset?.orn;
+  $("ornaments").innerHTML = IDS.filter(id => S.orn[id]).map(id => {
+    const [x, y] = S.orn[id] === "box" ? boxSpot(id) : S.orn[id].map(Number);
+    return `<g class="orn" data-orn="${id}" tabindex="0" role="button" aria-label="${SPOTS[id].name} ornament, letter ${letter(id)}" transform="translate(${x} ${y})">
+      <circle class="hit" r="34" fill="transparent"/>${ART[id]}<g transform="translate(0 33)"><rect x="-13" y="-11" width="26" height="24" rx="6" fill="#fff0da"/><text y="8" text-anchor="middle" font-size="20" font-weight="800" fill="#3a1220">${letter(id)}</text></g></g>`;
+  }).join("");
+  if (focused) document.querySelector(`[data-orn="${focused}"]`)?.focus();
+}
+function flyHeart(from) {
+  beep(880, .2); if (calm) return;
+  const h = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  h.setAttribute("d", "M0 16C-30 -6 -16 -24 0 -10C16 -24 30 -6 0 16Z"); h.setAttribute("fill", "#ff6b8a"); h.setAttribute("pointer-events", "none");
+  room.append(h);
+  const a = personX(from), b = personX(1 - from);
+  h.animate([{ transform: `translate(${a}px,600px) scale(.4)` }, { transform: `translate(${(a + b) / 2}px,510px) scale(1.5)` }, { transform: `translate(${b}px,610px) scale(.7)`, opacity: 0 }], { duration: 1300, easing: "ease-in-out" }).onfinish = () => h.remove();
+}
+function showVoucher() {
+  if (pop.open || !S.won) return;
+  current = "voucher"; const v = CONFIG.voucher;
+  popBody.innerHTML = `<h2 id="popTitle">Merry Christmas!</h2><div class="ticket"><p>${v.top}</p><strong>${v.prize}</strong><p>${v.small}</p></div>
+    <div class="row"><button id="look">Admire the tree</button><button class="quiet" id="again">Play again</button></div>`;
+  popBody.querySelector("#look").onclick = () => { current = null; pop.close(); };
+  popBody.querySelector("#again").onclick = () => send({ again: 1 });
+  pop.showModal();
+}
+
+/* ---------- taps and dragging ---------- */
+function toRoom(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(room.getScreenCTM().inverse()); return [p.x, p.y]; }
+function insideTree(x, y) { return y > 125 && y < 560 && Math.abs(x - 300) < 25 + (y - 125) / 435 * 140; }
+function hang(id, x, y) { S.orn[id] = [x, y]; drawOrnaments(true); send({ place: id, x, y }); }
+function tapOrnament(id) { if (S.orn[id] === "box") hang(id, ...SPOTS[id].home); else if (onTree().length === IDS.length) openSpot(id); else drawOrnaments(true); }
+function openSpot(id) { S.won ? showVoucher() : send({ open: id }); }
+
+$("ornaments").addEventListener("pointerdown", e => {
+  const g = e.target.closest(".orn"); if (!g || dragging || S.won) return;
+  e.preventDefault(); dragging = { g, id: g.dataset.orn, from: toRoom(e), moved: false, pid: e.pointerId };
+  g.parentNode.append(g); g.classList.add("drag");
+});
+addEventListener("pointermove", e => {
+  if (!dragging || e.pointerId !== dragging.pid) return;
+  const [x, y] = toRoom(e);
+  if (Math.hypot(x - dragging.from[0], y - dragging.from[1]) > 8) dragging.moved = true;
+  if (dragging.moved) dragging.g.setAttribute("transform", `translate(${x} ${y}) scale(1.15)`);
+});
+function drop(e) {
+  if (!dragging || e.pointerId !== dragging.pid) return;
+  const { id, moved } = dragging, [x, y] = toRoom(e); dragging = null;
+  if (!moved && e.type === "pointerup") return tapOrnament(id);
+  if (e.type === "pointerup" && insideTree(x, y)) return hang(id, x, y);
+  drawOrnaments(true); if (e.type === "pointerup") $("line").textContent = LINES.miss;
+}
+addEventListener("pointerup", drop); addEventListener("pointercancel", drop);
+document.querySelectorAll(".spot").forEach(s => s.addEventListener("click", () => openSpot(s.dataset.id)));
+$("pair").addEventListener("click", () => send({ kiss: 1 }));
+room.addEventListener("keydown", e => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const o = e.target.closest(".orn"), s = e.target.closest(".spot"), p = e.target.closest(".person"); if (!o && !s && !p) return;
+  e.preventDefault(); o ? tapOrnament(o.dataset.orn) : s ? openSpot(s.dataset.id) : send({ kiss: 1 });
+});
+popBody.addEventListener("click", e => { if (e.target.closest("[data-leave]")) send({ leave: 1 }); });
+pop.addEventListener("cancel", e => { e.preventDefault(); if (current === "voucher") { current = null; pop.close(); } else send({ leave: 1 }); });
+$("sound").onclick = () => { muted = !muted; $("sound").textContent = muted ? "Sound off" : "Sound on"; $("sound").setAttribute("aria-pressed", !muted); };
+$("who").textContent = NAMES[0];
+
+/* ============================================================
+   5. CONNECTING THE TWO PHONES (PeerJS, no account needed)
+   ============================================================ */
+let connected = false, started = false, everMet = false, peer, conn, lastSeen = 0, status = "Connecting...";
+const PEER_ID = "light-the-tree-" + roomCode;
+function transmit(m) { if (connected && conn?.open) try { conn.send(m); } catch {} }
+
+function setUp(c) {
+  c.on("open", () => {
+    if (c !== conn) { try { conn?.close(); } catch {} conn = c; }
+    connected = everMet = true; lastSeen = Date.now(); isHost ? push() : render();
+  });
+  c.on("data", m => {
+    if (c !== conn || !m) return; lastSeen = Date.now();
+    if (isHost && m.t === "act") act(1, m.a);
+    if (!isHost && m.t === "state" && m.s?.orn) { S = m.s; render(); }
+  });
+  c.on("close", () => { if (c === conn) lost(); });
+  c.on("error", () => { if (c === conn) lost(); });
+}
+function lost() {
+  if (!connected) return; connected = false;
+  if (isHost && S.game?.held) S.game.held = [false, false];
+  status = `Lost ${NAMES[you]} for a moment. Reconnecting...`;
+  render(); if (!isHost) setTimeout(dial, 500);
+}
+let dialled = 0;
+function dial() {
+  if (isHost || connected || !peer || peer.destroyed || peer.disconnected || Date.now() - dialled < 400) return;
+  dialled = Date.now(); try { conn?.close(); } catch {}
+  conn = peer.connect(PEER_ID, { reliable: true, serialization: "json" }); if (conn) setUp(conn);
+}
+function boot() {
+  if (!window.Peer) { status = "Couldn't load the connection library. Check your internet and refresh."; return lobby(); }
+  const opts = window.PEER_OPTIONS || {};
+  const p = peer = isHost ? new Peer(PEER_ID, opts) : new Peer(opts);
+  p.on("open", () => { if (!connected) status = isHost ? `Waiting for ${NAMES[1]} to open the link...` : `Looking for ${NAMES[0]}...`; lobby(); dial(); });
+  p.on("connection", c => { if (isHost) setUp(c); else c.close(); });
+  p.on("error", err => {
+    if (err.type === "peer-unavailable") { status = `${NAMES[0]} isn't in the room yet. This will connect by itself.`; return lobby(); }
+    if (!connected) { status = "Still connecting..."; lobby(); }
+  });
+}
+setInterval(() => {                    // keep alive, and recover after a phone sleeps or switches apps
+  if (!window.Peer) return;
+  transmit({ t: "ping" });
+  if (connected && Date.now() - lastSeen > 9000) { const c = conn; lost(); try { c.close(); } catch {} }
+  if (peer?.destroyed) boot(); else if (peer?.disconnected) try { peer.reconnect(); } catch {}
+  if (!connected && Date.now() - dialled > 7000) dial();
+}, 2500);
+
+/* ---------- the waiting screen ---------- */
+const link = location.href.split("#")[0] + "#join-" + roomCode;
+$("linkBox").value = link;
+$("lobbyTitle").textContent = isHost ? "Light the tree together" : `${NAMES[0]} is waiting for you`;
+$("lobbyText").textContent = isHost ? `Send ${NAMES[1]} this link, and keep this page open. A video call makes it more fun.` : "A tiny Christmas game for two. Hop on a call first, it's more fun that way.";
+$("invite").style.display = isHost ? "" : "none";
+$("copy").onclick = async () => {
+  if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({ url: link }); } catch {} return; }
+  try { await navigator.clipboard.writeText(link); $("copy").textContent = "Copied"; } catch { $("linkBox").select(); }
+};
+$("play").onclick = () => { started = true; beep(523, .2); render(); };
+function lobby() {
+  const ready = connected && started;
+  $("lobby").hidden = ready;
+  if (ready) return;
+  $("status").textContent = connected ? `${NAMES[you]} is here!` : status;
+  $("play").hidden = !connected || started;
+  $("invite").hidden = connected;
+}
+
+render(); boot();
+}
+</script>
+</body>
+</html>
